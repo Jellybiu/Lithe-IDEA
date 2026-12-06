@@ -1,8 +1,14 @@
 # Native2739Dual · Windows 原生验收
 
-使用 `250d81c7` 构建的 Lithe 0.8.27 Windows x64 便携版。下载样例并解压到 Windows 本地磁盘。解压后的最外层有 `README.txt`、`Native2739Dual` 和 `Native2739Own`。[下载验收样例 ZIP](./lithe-pr-2739-windows-fixture.zip?raw=1) · [下载 Windows x64 程序](https://github.com/Jellybiu/Lithe-IDEA/actions/runs/47650688178/artifacts/15988657093)
+使用 `250d81c7` 构建的 Lithe 0.8.27 Windows x64 便携版。下载样例并解压到 Windows 本地磁盘。解压后的最外层有 `README.txt`、`Native2739Dual`、`Trust-Git-Fixtures.cmd` 和 `Native2739Own`。[下载验收样例 ZIP](./lithe-pr-2739-windows-fixture.zip?raw=1) · [下载 Windows x64 程序](https://github.com/Jellybiu/Lithe-IDEA/actions/runs/47650688178/artifacts/15988657093)
 
 保存已有工作，退出原先打开的 Lithe，再运行便携版的 `lithe.exe`。如果出现信任提示，只信任本次样例。
+
+## 双击修复测试仓库的 Git 所有权提示
+
+1. 安装 Git for Windows 后，在解压目录双击 `Trust-Git-Fixtures.cmd`。如果已经解压旧 ZIP，可以[单独下载脚本](./Trust-Git-Fixtures.cmd?raw=1)，把它保存到 `README.txt` 同一层，或放在 `Native2739Dual` 里，与 A、B 同级。
+2. 用平常运行 Lithe 的 Windows 账户双击，无需管理员权限。脚本只给当前用户添加 A、B 的 Git 信任路径。成功时，A 显示 `only-A`，B 显示 `only-B`，两边都还有 `main`。
+3. 退出并重开 Lithe，再打开 `Native2739Dual` 的 `B/f.txt`，按下节检查「Git → 与分支比较」。
 
 ## 双仓 Git 菜单与暂存
 
