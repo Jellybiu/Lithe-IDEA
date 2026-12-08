@@ -72,6 +72,8 @@ macOS 的本地手动打包可用 `package-desktop.sh --ad-hoc-sign` 生成有�
 
 ### 独立工作树的本地编译
 
+专项 Windows 实机验收分支的 `docs/verification/windows-native2802/` 保存纯合成 Git 夹具 ZIP 和使用说明。工作流按触发提交检出这些材料到 `.artifacts/windows-native2802/inputs/`，从固定产品提交在 Windows x64 打包到 `dist/windows-acceptance/`，在 runner 临时目录验证解压后的程序。经验证的程序 ZIP 和同一份夹具 ZIP、说明在 `dist/windows-acceptance-artifact/` 组装成一份验收附件。runner 清理这些检出和暂存输出，附件保留 14 天。编译缓存沿用产品打包流程，验收材料及附件输出均按触发提交、产品修订和目标架构标识，暂存目录不跨工作树复用。
+
 AutoBuild 发布作业的 `dist/autobuild/` 持有同次运行的安装包，`dist/feed/` 持有镜像清单、补丁和按摘要命名的恢复文件。两者随作业结束释放，不能跨工作树复制。重试使用同次运行且通过 SHA-256 校验的打包 artifact。滚动 Release 保存当前仍在使用的资产；替换清单中断时，可以从滚动 Release 取回对应正文或签名，重新验签。
 
 AI 用量的每日汇总和速度样本位于用户缓存目录下的 `Lithe/agent-sessions/agent-sessions-v3.sqlite3`。Rust Core 从已授权的会话文件重建缓存。记录变动时更新受影响的日期。该库属于用户运行时数据，所有平台均不跨工作树复制。应用只写用户缓存目录，安装目录和签名内容保持只读。

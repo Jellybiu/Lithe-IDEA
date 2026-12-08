@@ -1,0 +1,165 @@
+name: "Lithe #2802 Windows x64 native acceptance"
+run-name: "Orca PR 2802 Windows x64 native acceptance"
+'on':
+  push:
+    branches:
+      - windows-native2802-fixture
+    paths:
+      - '.github/workflows/orca-pr2802-windows-x64.yml'
+
+permissions:
+  contents: read
+
+env:
+  LITHE_BUILD_COMMIT: a89767edb4ab4795325029c2113759f269d90abd
+  LITHE_BUILD_TREE: 30ae0b8d58c1a13b9b6c1c2b9895b1a6497b7ba1
+  LITHE_CORE_COMMIT: 4f6ca86725aa05cf83c04a85d6f98e5047a1b428
+  LITHE_EXPECTED_VERSION: '0.8.29'
+
+jobs:
+  remote-server:
+    if: >-
+      github.repository == 'Jellybiu/Lithe-IDEA' &&
+      github.ref == 'refs/heads/windows-native2802-fixture' &&
+      github.event.created == true
+    uses: ./.github/workflows/desktop-remote-server.yml
+    with:
+      ref: a89767edb4ab4795325029c2113759f269d90abd
+
+  windows:
+    name: Package and test on Windows x64
+    needs: remote-server
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      GOARCH: amd64
+      LITHE_DESKTOP_CORE_PROFILE: release
+      CARGO_INCREMENTAL: 0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the exact product commit
+        uses: actions/checkout@v7
+        with:
+          repository: Jellybiu/Lithe-IDEA
+          ref: a89767edb4ab4795325029c2113759f269d90abd
+          persist-credentials: false
+
+      - name: Verify the product source, Core pin, and version
+        run: |
+          test "$(git rev-parse HEAD)" = "$LITHE_BUILD_COMMIT"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$LITHE_BUILD_TREE"
+          grep -Fxq "PINNED_CORE_REVISION=\"$LITHE_CORE_COMMIT\"" scripts/desktop/build-desktop-core.sh
+          grep -Fxq "version = \"$LITHE_EXPECTED_VERSION\"" desktop/viva.toml
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Set up MinGW-w64
+        uses: ./.github/actions/setup-desktop-windows-build-tools
+        with:
+          nsis: 'false'
+
+      - name: Download the tested remote server builds
+        uses: actions/download-artifact@v8
+        with:
+          name: remote-server-linux-musl
+          path: .artifacts/desktop/remote-server/
+
+      - name: Package the portable ZIP
+        run: |
+          chmod 0755 .artifacts/desktop/remote-server/*/lithe-remote-server
+          export LITHE_REMOTE_SERVER_STAGE="$PWD/.artifacts/desktop/remote-server"
+          ./scripts/desktop/package-desktop.sh --arch amd64 --format zip --no-sign --out dist/windows-acceptance
+
+      - name: Verify the Windows ZIP and executable
+        shell: pwsh
+        run: |
+          $archives = @(Get-ChildItem -LiteralPath 'dist/windows-acceptance' -File -Filter 'lithe-*-windows-amd64.zip')
+          if ($archives.Count -ne 1) { throw 'Expected one portable Windows x64 ZIP' }
+          $archive = $archives[0]
+          $expectedName = "lithe-$($env:LITHE_EXPECTED_VERSION)-windows-amd64.zip"
+          if ($archive.Name -ne $expectedName) { throw "Unexpected Windows ZIP name: $($archive.Name)" }
+          $expanded = Join-Path $env:RUNNER_TEMP 'lithe-2802-expanded'
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $expanded
+          $executables = @(Get-ChildItem -LiteralPath $expanded -File -Recurse -Filter 'lithe.exe')
+          if ($executables.Count -ne 1) { throw 'Expected one Lithe executable in the portable ZIP' }
+          $exe = $executables[0]
+          $metadata = & go version -m $exe.FullName | Out-String
+          if ($LASTEXITCODE -ne 0 -or
+              -not $metadata.Contains('GOOS=windows') -or
+              -not $metadata.Contains('GOARCH=amd64') -or
+              -not $metadata.Contains("vcs.revision=$env:LITHE_BUILD_COMMIT") -or
+              -not $metadata.Contains('vcs.modified=false')) {
+            throw "Unexpected Go build metadata: $metadata"
+          }
+          $stdout = Join-Path $env:RUNNER_TEMP 'lithe-2802-version.txt'
+          $process = Start-Process -FilePath $exe.FullName -ArgumentList '--version' -RedirectStandardOutput $stdout -PassThru
+          if (-not $process.WaitForExit(30000)) {
+            Stop-Process -Id $process.Id
+            throw 'The packaged client version check timed out'
+          }
+          $version = (Get-Content -Raw -LiteralPath $stdout).Trim()
+          if ($process.ExitCode -ne 0 -or $version -ne $env:LITHE_EXPECTED_VERSION) {
+            throw "Unexpected packaged client version: $version"
+          }
+          $artifactDir = 'dist/windows-acceptance-artifact'
+          New-Item -ItemType Directory -Path $artifactDir | Out-Null
+          Copy-Item -LiteralPath $archive.FullName -Destination $artifactDir
+          $verifiedZip = Join-Path $artifactDir $archive.Name
+          $zipHash = (Get-FileHash -LiteralPath $verifiedZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "Verified Windows amd64 client $version at $env:LITHE_BUILD_COMMIT"
+          Write-Host "Portable ZIP SHA-256 $zipHash"
+          @(
+            '### Verified Windows x64 portable package'
+            "Version $version, product $env:LITHE_BUILD_COMMIT, Core $env:LITHE_CORE_COMMIT."
+            "SHA-256 $zipHash ($($archive.Name))"
+          ) | Add-Content -Encoding utf8 -LiteralPath $env:GITHUB_STEP_SUMMARY
+
+      - name: Check out the exact acceptance inputs
+        uses: actions/checkout@v7
+        with:
+          repository: Jellybiu/Lithe-IDEA
+          ref: ${{ github.sha }}
+          path: .artifacts/windows-native2802/inputs
+          persist-credentials: false
+
+      - name: Assemble the single acceptance attachment
+        run: |
+          inputs='.artifacts/windows-native2802/inputs'
+          artifact='dist/windows-acceptance-artifact'
+          test "$(git -C "$inputs" rev-parse HEAD)" = "$GITHUB_SHA"
+          materials="$inputs/docs/verification/windows-native2802"
+          cp -- "$materials/README.txt" "$materials/file-history-fixture.zip" "$artifact/"
+          fixture_hash="$(sha256sum "$artifact/file-history-fixture.zip" | awk '{print $1}')"
+          printf 'Fixture ZIP SHA-256 %s\n' "$fixture_hash"
+          printf '\nAcceptance inputs %s\n\nFixture ZIP SHA-256 %s\n' "$GITHUB_SHA" "$fixture_hash" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the verified acceptance attachment
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-pr2802-windows-x64-acceptance
+          path: dist/windows-acceptance-artifact/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Run file history and shared Core fixture regressions
+        run: >-
+          ./scripts/desktop/desktop-go.sh test -count=1 -timeout=12m -v
+          -run '^(TestGitLogFileHistoryKeepsOnlyExactPath|TestGitCommitFilesDecodesSharedFixtures)$'
+          ./internal/core ./internal/workbench
