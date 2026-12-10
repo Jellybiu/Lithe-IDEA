@@ -15,7 +15,7 @@ func TestAppendInfoExcludeUsesCorePlan(t *testing.T) {
 	exclude := func(path string) {
 		t.Helper()
 		if err := appendInfoExclude(commonDir, func(existing []byte) (string, error) {
-			return client.GitLocalExcludePlan(t.Context(), path, existing)
+			return client.GitLocalExcludePlan(t.Context(), path, existing, false)
 		}); err != nil {
 			t.Fatalf("exclude %q: %v", path, err)
 		}

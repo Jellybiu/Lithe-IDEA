@@ -27,6 +27,7 @@ type remoteHostGit struct {
 	// repository is where the host's repository starts: "" for none, "." at the folder, "above"
 	// at the account's home folder, above the folder.
 	repository string
+	ignoreCase bool
 	// statuses are the sessions the status reads carried; classified are the paths Core was
 	// asked to classify, one batch each.
 	statuses   []string
@@ -140,6 +141,14 @@ func (k *remoteHostKernel) GitWatchContextOf(ctx context.Context, root string) (
 		return answer{core.GitWatchContext{RepositoryRoot: top, GitDirectory: git, GitCommonDirectory: git}, true}, nil
 	})
 	return got.watch, got.found, err
+}
+
+func (k *remoteHostKernel) GitLocalExcludeContextOf(ctx context.Context, root string) (core.GitLocalExcludeContext, bool, error) {
+	if core.RemoteWorkspaceOf(ctx) == nil {
+		return k.Client.GitLocalExcludeContextOf(ctx, root)
+	}
+	watch, found, err := k.GitWatchContextOf(ctx, root)
+	return core.GitLocalExcludeContext{GitCommonDirectory: watch.GitCommonDirectory, IgnoreCase: k.hostGit().ignoreCase}, found, err
 }
 
 func (k *remoteHostKernel) GitClassifyMetadataChanges(ctx context.Context, metadata core.GitMetadataContext, paths []string) ([]core.GitMetadataEvent, error) {
@@ -668,6 +677,14 @@ func TestRemoteWorkspaceExcludesOnTheHost(t *testing.T) {
 	k.put(exclude, "# local\n/build/")
 	h.app.excludeLocally(p, core.GitChange{Path: "out.log"})
 	h.await("the second exclusion", func() bool { text, _ := k.file(exclude); return text == "# local\n/build/\n/out.log\n" })
+	k.set(func(k *remoteHostKernel) { k.git.ignoreCase = true })
+	const caseRules = "/output.log\n!/OUTPUT*.LOG\n"
+	k.put(exclude, caseRules)
+	h.app.excludeLocally(p, core.GitChange{Path: "output.log"})
+	h.await("the host's case-insensitive exclusion", func() bool {
+		text, _ := k.file(exclude)
+		return text == caseRules+"/output.log\n"
+	})
 	h.settle()
 	if got := countFailures(logger, "git_exclude"); got != 0 || len(k.hostGit().created) != 1 {
 		t.Fatalf("%d exclusions failed: the existing file was not added to", got)
@@ -687,7 +704,7 @@ func TestRemoteWorkspaceExcludePreservesConcurrentEdit(t *testing.T) {
 	err := host.appendInfoExclude(ctx, filepath.Join(p.root, ".git"), func(existing []byte) (string, error) {
 		// The read has returned its version; change the host before the write.
 		k.put(exclude, "# concurrent edit\n")
-		return k.GitLocalExcludePlan(ctx, "out.log", existing)
+		return k.GitLocalExcludePlan(ctx, "out.log", existing, false)
 	})
 	if !errors.Is(err, documentio.ErrConflict) {
 		t.Fatalf("exclude returned %v, want a file version conflict", err)

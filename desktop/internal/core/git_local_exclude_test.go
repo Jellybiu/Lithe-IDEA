@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"testing"
 
 	"github.com/1lck/Lithe-IDEA/desktop/internal/contractfixture"
@@ -19,6 +20,7 @@ func TestGitLocalExcludePlanMatchesCoreFixture(t *testing.T) {
 			Request struct {
 				Path           string `json:"path"`
 				ExistingBase64 []byte `json:"existingBase64"`
+				IgnoreCase     bool   `json:"ignoreCase"`
 			} `json:"request"`
 			Addition string `json:"addition"`
 		} `json:"cases"`
@@ -33,7 +35,7 @@ func TestGitLocalExcludePlanMatchesCoreFixture(t *testing.T) {
 	client := NewClient()
 	for _, tc := range fixture.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
-			got, err := client.GitLocalExcludePlan(testContext(t), tc.Request.Path, tc.Request.ExistingBase64)
+			got, err := client.GitLocalExcludePlan(testContext(t), tc.Request.Path, tc.Request.ExistingBase64, tc.Request.IgnoreCase)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -41,5 +43,17 @@ func TestGitLocalExcludePlanMatchesCoreFixture(t *testing.T) {
 				t.Fatalf("addition = %q, want %q", got, tc.Addition)
 			}
 		})
+	}
+}
+
+func TestGitLocalExcludeContextReadsRepositoryCaseSetting(t *testing.T) {
+	repo := committedRepository(t)
+	client := NewClient()
+	for _, ignoreCase := range []bool{false, true} {
+		runGit(t, repo, "config", "core.ignoreCase", strconv.FormatBool(ignoreCase))
+		c, found, err := client.GitLocalExcludeContextOf(testContext(t), repo)
+		if err != nil || !found || c.GitCommonDirectory == "" || c.IgnoreCase != ignoreCase {
+			t.Fatalf("local exclude context = %+v, %v, %v; want repository ignoreCase %t", c, found, err, ignoreCase)
+		}
 	}
 }
