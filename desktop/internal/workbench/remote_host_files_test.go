@@ -70,6 +70,21 @@ func TestRemoteOpenFileOnHost(t *testing.T) {
 	if !h.shows(i18n.Shared(lang, "desktop.remote.hostFile.readOnlyNote")) {
 		t.Fatal("the popup does not say files outside the folder open read-only")
 	}
+	// Keep focus in the path field and send keys through the editor.
+	for _, step := range []struct {
+		key  gfx.Key
+		want int
+	}{
+		{gfx.KeyUp, 0}, {gfx.KeyDown, 1}, {gfx.KeyDown, 2}, {gfx.KeyDown, 2}, {gfx.KeyUp, 1}, {gfx.KeyUp, 0},
+	} {
+		h.key(step.key)
+		if f.selected != step.want {
+			t.Fatalf("after %v selected %d, want %d", step.key, f.selected, step.want)
+		}
+		if h.driver.Snapshot().Focused != remoteHostFilesQueryID || f.query.Text() != "~/" {
+			t.Fatal("arrow changed path or focus")
+		}
+	}
 	h.typeText(".")
 	if got := remoteHostRowNames(f); !slices.Equal(got, []string{".cache/"}) {
 		t.Fatalf("rows %q for \".\", want the hidden folder", got)

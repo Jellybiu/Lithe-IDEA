@@ -41,7 +41,13 @@ func (a *App) remoteHostFilesPopup(c ui.C) {
 				ui.Text(c, p.remote.remoteLocation()).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis().Shrink(1).MinWidth(0)
 			})
 			ui.TextField(c, &f.query, i18n.Shared(language, "desktop.remote.hostFile.title"),
-				i18n.Shared(language, "desktop.remote.hostFile.placeholder"), ui.WithID(remoteHostFilesQueryID)).Icon(icons.FolderOpen)
+				i18n.Shared(language, "desktop.remote.hostFile.placeholder"), ui.WithID(remoteHostFilesQueryID)).Icon(icons.FolderOpen).
+				OnKey(func(event gfx.KeyEvent) gfx.EventResult {
+					if event.Key == gfx.KeyUp || event.Key == gfx.KeyDown {
+						return a.remoteHostFilesKey(p, event)
+					}
+					return gfx.EventResult{}
+				})
 			a.remoteHostFilesList(c, p)
 			if text := remoteSkippedText(language, f.skipped); text != "" {
 				ui.Text(c, text).FontSize(a.theme.Metrics.FontSizeS).Color(a.colors.Subtle).Ellipsis()
@@ -95,7 +101,13 @@ func (a *App) remoteHostFilesList(c ui.C, p *project) {
 		if entry.folder {
 			icon = icons.Folder
 		}
-		row.Element.FillWidth().Height(remoteHostFilesRowHeight).PadX(10).Gap(8).Items(ui.Center).Hover(ui.Look{}.Background(a.colors.Hover)).Children(func() {
+		row.Element.FillWidth().Height(remoteHostFilesRowHeight).PadX(10).Gap(8).Items(ui.Center)
+		if row.Index == f.selected {
+			row.Element.Background(a.colors.Selection)
+		} else {
+			row.Element.Hover(ui.Look{}.Background(a.colors.Hover))
+		}
+		row.Element.Children(func() {
 			ui.Icon(rc, icon).Size(15, 15).Shrink(0).Color(a.colors.Subtle)
 			name := entry.name
 			if entry.folder {
